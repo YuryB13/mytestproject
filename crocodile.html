@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>Гонки крокодилов 🐊🏁</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --lane-h: 56px;
+      --lane-gap: 10px;
+      --pad: 16px;
+      --finish-w: 6px;
+      --accent: #16a34a;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; padding:24px; background:#f5fbf6; color:#1f2937;
+      font-family:-apple-system, system-ui, Segoe UI, Roboto, Arial, sans-serif;
+    }
+    .wrap{
+      max-width:960px; margin:0 auto; background:#fff; border-radius:18px; padding:22px;
+      box-shadow:0 10px 30px rgba(0,0,0,.06);
+    }
+    h1{margin:.2em 0 .2em}
+    .muted{color:#6b7280; margin-top:0}
+    .controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 16px}
+    button{
+      border:none; padding:10px 16px; border-radius:10px; cursor:pointer;
+      background:var(--accent); color:#fff; font-weight:600; box-shadow:0 4px 12px rgba(22,163,74,.25);
+    }
+    button[disabled]{opacity:.55; cursor:not-allowed}
+    select, input[type="number"]{
+      padding:8px 10px; border-radius:10px; border:1px solid #d1d5db; background:#fff;
+    }
+    label{display:flex; gap:8px; align-items:center}
+    .track{
+      position:relative; padding:var(--pad); border-radius:16px; border:1px solid #e5e7eb; overflow:hidden;
+      background: repeating-linear-gradient(
+        to bottom,
+        #f8fafc, #f8fafc var(--lane-h),
+        #eef2ff calc(var(--lane-h)), #eef2ff calc(var(--lane-h) + var(--lane-gap))
+      );
+      min-height: calc(5 * (var(--lane-h) + var(--lane-gap)) + var(--pad)*2);
+    }
+    .finish{
+      position:absolute; top:0; right:100px; width:var(--finish-w); height:100%;
+      background: repeating-linear-gradient(45deg, #ef4444 0, #ef4444 8px, #fff 8px, #fff 16px);
+      opacity:.9;
+    }
+    .lane{
+      position:relative; height:var(--lane-h); margin-bottom:var(--lane-gap); display:flex; align-items:center;
+    }
+    .lane:last-child{margin-bottom:0}
+    .gator{
+      position:absolute; left:0; top:50%; transform:translateY(-50%);
+      font-size:28px; line-height:1; filter:drop-shadow(0 3px 3px rgba(0,0,0,.2));
+      transition:transform .08s;
+    }
+    .tag{position:absolute; left:8px; top:6px; font-size:12px; color:#334155; opacity:.9;
+      background:#ffffffcf; padding:2px 6px; border-radius:8px}
+    .meter{position:absolute; left:8px; bottom:6px; font-size:11px; color:#475569}
+    .podium{margin-top:14px; background:#f0fdf4; border:1px solid #dcfce7; padding:12px; border-radius:12px}
+    .hidden{display:none}
+    .hint{color:#6b7280; font-size:13px; margin-top:8px}
+    @media (prefers-reduced-motion: reduce){ .gator{transition:none} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Гонки крокодилов 🐊</h1>
+    <p class="muted">Нажми «Старт», выбирай любимчика и кричи «Ура!» — он побежит быстрее.</p>
+
+    <div class="controls">
+      <button id="startBtn">Старт</button>
+      <button id="resetBtn" disabled>Сброс</button>
+
+      <label>
+        Крокодил:
+        <select id="cheerSelect"></select>
+      </label>
+      <button id="cheerBtn" disabled>Ура!</button>
+
+      <label title="Сколько дорожек (2–10)">
+        Дорожек:
+        <input id="laneCount" type="number" min="2" max="10" value="5" />
+      </label>
+    </div>
+
+    <div id="track" class="track" aria-label="Трасса гонок">
+      <!-- Lanes are inserted by JS -->
+      <div class="finish" aria-hidden="true"></div>
+    </div>
+
+    <div id="podium" class="podium hidden" aria-live="polite"></div>
+    <p class="hint">Подсказка: пробуй разные числа дорожек — каждый забег уникален!</p>
+  </div>
+
+  <script>
+    // --- настройки ---
+    const TICK_MS = 60;               // шаг симуляции
+    const FINISH_FROM_RIGHT = 100;    // отступ финиша справа
+    const BOOST = 0.9;                // усиление при «Ура!»
+    const BOOST_MS = 1600;            // длительность буста
+
+    const namesPool = [
+      "Зубастик","Хлоп","Раптор","Тряпыш","Турбо","Шмыг","Гроза","Болт","Скеилз","Снэп",
+      "Шкряк","Гриджи","Спринт","Гига","Бриз","Искра","Рыжик","Гоша","Слайс","Дино"
+    ];
+
+    const track = document.getElementById('track');
+    const podium = document.getElementById('podium');
+    const startBtn = document.getElementById('startBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const cheerBtn = document.getElementById('cheerBtn');
+    const cheerSelect = document.getElementById('cheerSelect');
+    const laneCountInput = document.getElementById('laneCount');
+
+    let state = {
+      running:false,
+      racers:[],
+      results:[],
+      timer:null,
+      lanes: 5
+    };
+
+    function pxWidth(){
+      const rect = track.getBoundingClientRect();
+      return rect.width - 32; // грубая поправка на padding
+    }
+    function finishX(){ return pxWidth() - FINISH_FROM_RIGHT; }
+
+    function choiceUnique(pool, n){
+      const used = new Set(), res=[];
+      while(res.length<n){
+        const k = pool[Math.floor(Math.random()*pool.length)];
+        if(!used.has(k)){ used.add(k); res.push(k); }
+      }
+      return res;
+    }
+
+    function buildTrack(){
+      state.results = [];
+      state.running = false;
+      // очистить всё, оставить линию финиша
+      const finish = track.querySelector('.finish');
+      track.innerHTML = '';
+      track.appendChild(finish);
+
+      const lanes = Math.max(2, Math.min(10, Number(laneCountInput.value)||5));
+      state.lanes = lanes;
+
+      const names = choiceUnique(namesPool, lanes);
+      const racers = [];
+
+      for(let i=0;i<lanes;i++){
+        const lane = document.createElement('div');
+        lane.className = 'lane';
+
+        const tag = document.createElement('div');
+        tag.className = 'tag';
+        tag.textContent = `${i+1}. ${names[i]}`;
+
+        const meter = document.createElement('div');
+        meter.className = 'meter';
+        meter.textContent = '0 м';
+
+        const gator = document.createElement('div');
+        gator.className = 'gator';
+        gator.setAttribute('role','img');
+        gator.setAttribute('aria-label', `${names[i]} на дорожке ${i+1}`);
+        gator.textContent = '🐊';
+
+        lane.appendChild(tag);
+        lane.appendChild(meter);
+        lane.appendChild(gator);
+        track.appendChild(lane);
+
+        racers.push({
+          id:i, name:names[i], el:gator, meterEl:meter,
+          x:0, v:1.4 + Math.random()*1.6, boostUntil:0
+        });
+      }
+      state.racers = racers;
+
+      // селектор
+      cheerSelect.innerHTML = '';
+      racers.forEach(r=>{
+        const opt=document.createElement('option');
+        opt.value=r.id; opt.textContent=`${r.id+1}. ${r.name}`;
+        cheerSelect.appendChild(opt);
+      });
+
+      // кнопки
+      startBtn.disabled = false;
+      resetBtn.disabled = true;
+      cheerBtn.disabled = true;
+      podium.classList.add('hidden');
+    }
+
+    function tick(){
+      const fin = finishX();
+      const now = performance.now();
+
+      state.racers.forEach(r=>{
+        const jitter = (Math.random()-0.45)*0.9;
+        let speed = r.v + jitter;
+        if(now < r.boostUntil) speed += BOOST;
+        speed = Math.max(0.6, speed);
+
+        r.x += speed;
+        r.el.style.transform = `translateY(-50%) translateX(${r.x}px) rotate(${Math.sin(r.x/40)*3}deg)`;
+        r.meterEl.textContent = `${Math.floor(r.x/10)} м`;
+
+        if (!state.results.find(k=>k.id===r.id) && r.x >= fin){
+          state.results.push({id:r.id, name:r.name, t: now});
+          if(state.results.length === Math.min(3, state.racers.length)){
+            stopRace();
+            showPodium();
+          }
+        }
+      });
+    }
+
+    function startRace(){
+      if(state.running) return;
+      state.running = true;
+      podium.classList.add('hidden');
+      state.results = [];
+      state.racers.forEach(r=>{ r.x=0; r.el.style.transform='translateY(-50%) translateX(0)'; r.meterEl.textContent='0 м'; });
+      startBtn.disabled = true;
+      resetBtn.disabled = false;
+      cheerBtn.disabled = false;
+      state.timer = setInterval(tick, TICK_MS);
+    }
+
+    function stopRace(){
+      state.running = false;
+      clearInterval(state.timer);
+      startBtn.disabled = true;
+      resetBtn.disabled = false;
+      cheerBtn.disabled = true;
+    }
+
+    function resetRace(){
+      clearInterval(state.timer);
+      state.running = false;
+      state.results = [];
+      buildTrack();
+    }
+
+    function showPodium(){
+      podium.classList.remove('hidden');
+      const places = ['🥇','🥈','🥉'];
+      const lines = state.results.slice(0,3).map((r,i)=> `${places[i]} ${r.name}`);
+      podium.innerHTML = `<strong>Финиш!</strong><br>${lines.join('<br>')}`;
+    }
+
+    function cheer(){
+      if(!state.running) return;
+      const id = Number(cheerSelect.value);
+      const r = state.racers.find(x=>x.id===id);
+      if(!r) return;
+      r.boostUntil = performance.now() + BOOST_MS;
+    }
+
+    // events
+    startBtn.addEventListener('click', startRace);
+    resetBtn.addEventListener('click', resetRace);
+    cheerBtn.addEventListener('click', cheer);
+    laneCountInput.addEventListener('change', buildTrack);
+    window.addEventListener('resize', ()=>{ /* адаптация ширины финиша авто */ });
+
+    // init
+    buildTrack();
+  </script>
+</body>
+</html>
+
