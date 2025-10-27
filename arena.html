@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Крокодилы с грузовиком против тараканов</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --croc-color: #1b8a5a;
+      --roach-color: #7a3b1d;
+      --lane-bg: rgba(255, 255, 255, 0.6);
+      --lane-border: rgba(0, 0, 0, 0.08);
+      --finish-line: repeating-linear-gradient(
+        90deg,
+        #222 0 6px,
+        #f8f8f8 6px 12px
+      );
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(circle at top left, #fff7e6, #ffe3f6 45%, #e4f7ff);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      color: #1a1a1a;
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 1rem 1.5rem;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2vw + 1rem, 2rem);
+    }
+
+    .scoreboard {
+      display: flex;
+      gap: 1.5rem;
+      font-weight: 600;
+      font-size: 1.1rem;
+    }
+
+    .scoreboard span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.35rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(0, 0, 0, 0.05);
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      padding: 1.5rem;
+    }
+
+    .controls {
+      background: rgba(255, 255, 255, 0.88);
+      border-radius: 1rem;
+      padding: 1rem 1.25rem;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.1);
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      align-items: center;
+    }
+
+    .controls label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      font-size: 0.95rem;
+    }
+
+    .controls input[type="range"],
+    .controls select {
+      width: 100%;
+    }
+
+    .controls button {
+      padding: 0.65rem 1rem;
+      border-radius: 0.75rem;
+      border: none;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+      color: white;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .controls button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .start {
+      background: linear-gradient(135deg, #17b978, #0f8a5f);
+    }
+
+    .reset {
+      background: linear-gradient(135deg, #d259ff, #9c3cdc);
+    }
+
+    .cheer {
+      background: linear-gradient(135deg, #ff9d42, #ff6a3d);
+    }
+
+    .controls button:not(:disabled):hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 22px rgba(0, 0, 0, 0.15);
+    }
+
+    .race-wrapper {
+      position: relative;
+      flex: 1;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 1.25rem;
+      padding: 1.5rem 1.5rem 1.5rem 1rem;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.12);
+      overflow: hidden;
+    }
+
+    .lanes {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      padding-right: 110px;
+      position: relative;
+      height: 100%;
+    }
+
+    .lane {
+      position: relative;
+      min-height: 64px;
+      border-radius: 999px;
+      background: var(--lane-bg);
+      border: 1px solid var(--lane-border);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+      overflow: hidden;
+      padding-left: 4.75rem;
+      padding-right: 1rem;
+    }
+
+    .lane::before {
+      content: attr(data-label);
+      position: absolute;
+      left: 1.2rem;
+      top: 50%;
+      transform: translateY(-50%);
+      font-weight: 600;
+      color: rgba(0, 0, 0, 0.55);
+    }
+
+    .runner {
+      position: absolute;
+      top: 50%;
+      left: calc(var(--progress, 0) * 1%);
+      transform: translateY(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 1.45rem;
+      padding: 0.5rem 0.9rem 0.5rem 0.9rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
+      transition: left 0.18s ease-out, box-shadow 0.18s ease-out;
+      white-space: nowrap;
+    }
+
+    .runner .tag {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.15rem 0.4rem;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.08);
+    }
+
+    .runner[data-team="croc"] {
+      border: 2px solid rgba(27, 138, 90, 0.6);
+    }
+
+    .runner[data-team="roach"] {
+      border: 2px solid rgba(122, 59, 29, 0.6);
+    }
+
+    .runner.boosted {
+      box-shadow: 0 0 0 3px rgba(255, 188, 66, 0.8), 0 18px 28px rgba(255, 163, 45, 0.25);
+    }
+
+    .finish-line {
+      position: absolute;
+      right: 90px;
+      top: 0;
+      bottom: 0;
+      width: 20px;
+      background: var(--finish-line);
+      border-left: 2px solid rgba(0, 0, 0, 0.2);
+      border-right: 2px solid rgba(0, 0, 0, 0.2);
+    }
+
+    .finish-banner {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 90px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      letter-spacing: 0.25em;
+      color: rgba(0, 0, 0, 0.4);
+    }
+
+    .podium {
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 1rem;
+      padding: 1.25rem;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.1);
+      display: none;
+      gap: 1.25rem;
+    }
+
+    .podium.active {
+      display: grid;
+    }
+
+    .podium h2 {
+      margin: 0;
+      font-size: 1.3rem;
+    }
+
+    .podium ol {
+      padding-left: 1.5rem;
+      margin: 0.5rem 0;
+    }
+
+    .podium .result-line {
+      font-weight: 600;
+    }
+
+    .podium .winner-line {
+      font-size: 1.1rem;
+      margin-top: 0.75rem;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1rem;
+      font-size: 0.85rem;
+      color: rgba(0, 0, 0, 0.55);
+    }
+
+    @media (max-width: 720px) {
+      .lanes {
+        padding-right: 90px;
+      }
+
+      .finish-line {
+        right: 70px;
+      }
+
+      .finish-banner {
+        width: 70px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Аре́на: 🐊🚚 против 🪳</h1>
+    <div class="scoreboard" aria-live="polite" aria-atomic="true">
+      <span id="score-croc">🐊🚚 Крокодилы: 0</span>
+      <span id="score-roach">🪳 Тараканы: 0</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="controls" aria-label="Панель управления гонкой">
+      <label for="team-size">На команду: <strong id="team-size-value">4</strong>
+        <input type="range" id="team-size" min="2" max="6" value="4" aria-describedby="team-size-value">
+      </label>
+      <label for="cheer-target">Выбрать участника для подбадривания
+        <select id="cheer-target" aria-label="Участники для подбадривания"></select>
+      </label>
+      <button class="start" id="start-btn">Старт</button>
+      <button class="reset" id="reset-btn">Сброс</button>
+      <button class="cheer" id="cheer-btn">Подбодрить</button>
+    </section>
+
+    <section class="race-wrapper" aria-live="polite">
+      <div class="lanes" id="lanes" role="list" aria-label="Дорожки гонки"></div>
+      <div class="finish-line" aria-hidden="true"></div>
+      <div class="finish-banner" aria-hidden="true">ФИНИШ</div>
+    </section>
+
+    <section class="podium" id="podium" aria-live="assertive" aria-hidden="true">
+      <h2>Финиш!</h2>
+      <ol id="podium-list" aria-label="Пьедестал почёта"></ol>
+      <div class="result-line" id="result-line"></div>
+      <div class="winner-line" id="winner-line"></div>
+    </section>
+  </main>
+
+  <footer>Очки: 🥇 = 3, 🥈 = 2, 🥉 = 1. Подбадривайте любимчиков — но без музыки!</footer>
+
+  <script>
+    const crocNames = [
+      "Грета",
+      "Вжух",
+      "Хлопуша",
+      "Глиняшка",
+      "Ракета",
+      "Фьорд",
+      "Трактор",
+      "Бултых"
+    ];
+
+    const roachNames = [
+      "Шуршик",
+      "Бегунок",
+      "Сверч",
+      "Спринт",
+      "Пылинка",
+      "Молния",
+      "Форсаж",
+      "Комет"
+    ];
+
+    const pointsByPlace = [3, 2, 1];
+    const participants = [];
+    let raceInterval = null;
+    let raceRunning = false;
+    let finishOrder = [];
+    let cheerTimeouts = new Map();
+
+    const teamSizeInput = document.getElementById('team-size');
+    const teamSizeValue = document.getElementById('team-size-value');
+    const lanesContainer = document.getElementById('lanes');
+    const cheerSelect = document.getElementById('cheer-target');
+    const startBtn = document.getElementById('start-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const cheerBtn = document.getElementById('cheer-btn');
+    const podium = document.getElementById('podium');
+    const podiumList = document.getElementById('podium-list');
+    const resultLine = document.getElementById('result-line');
+    const winnerLine = document.getElementById('winner-line');
+    const scoreCroc = document.getElementById('score-croc');
+    const scoreRoach = document.getElementById('score-roach');
+
+    const scores = {
+      croc: 0,
+      roach: 0
+    };
+
+    function pickNames(source, count) {
+      const names = [...source];
+      const picked = [];
+      for (let i = 0; i < count; i++) {
+        if (names.length === 0) {
+          names.push(...source);
+        }
+        const idx = Math.floor(Math.random() * names.length);
+        picked.push(names.splice(idx, 1)[0]);
+      }
+      return picked;
+    }
+
+    function buildRunner(team, index, displayIndex, name) {
+      const lane = document.createElement('div');
+      lane.className = 'lane';
+      lane.dataset.label = `#${displayIndex}`;
+      lane.setAttribute('role', 'listitem');
+
+      const runner = document.createElement('div');
+      runner.className = 'runner';
+      runner.dataset.team = team;
+      runner.innerHTML = `
+        <span class="emoji">${team === 'croc' ? '🐊🚚' : '🪳'}</span>
+        <span class="tag">${team === 'croc' ? 'C' : 'R'}${displayIndex}</span>
+        <span class="name">${name}</span>
+      `;
+
+      lane.append(runner);
+      lanesContainer.append(lane);
+
+      return runner;
+    }
+
+    function createParticipant(team, index, displayIndex, name) {
+      const baseSpeed = 0.6 + Math.random() * 0.25; // percent per tick
+      const runnerEl = buildRunner(team, index, displayIndex, name);
+      runnerEl.style.setProperty('--progress', '0');
+      const participant = {
+        id: `${team}-${index}`,
+        team,
+        name,
+        bib: displayIndex,
+        baseSpeed,
+        position: 0,
+        finished: false,
+        finishRank: null,
+        boostUntil: 0,
+        element: runnerEl
+      };
+      participants.push(participant);
+    }
+
+    function resetRace() {
+      stopRace();
+      participants.length = 0;
+      finishOrder = [];
+      cheerTimeouts.forEach(timeout => clearTimeout(timeout));
+      cheerTimeouts.clear();
+      podium.classList.remove('active');
+      podium.setAttribute('aria-hidden', 'true');
+      podiumList.innerHTML = '';
+      resultLine.textContent = '';
+      winnerLine.textContent = '';
+      lanesContainer.innerHTML = '';
+      scores.croc = 0;
+      scores.roach = 0;
+      updateScoreboard();
+
+      const size = parseInt(teamSizeInput.value, 10);
+      const crocPicked = pickNames(crocNames, size);
+      const roachPicked = pickNames(roachNames, size);
+
+      let bibCounter = 1;
+      crocPicked.forEach((name, idx) => {
+        createParticipant('croc', idx, bibCounter++, name);
+      });
+      roachPicked.forEach((name, idx) => {
+        createParticipant('roach', idx, bibCounter++, name);
+      });
+
+      updateCheerSelect();
+      startBtn.disabled = false;
+    }
+
+    function updateCheerSelect() {
+      cheerSelect.innerHTML = '';
+      participants.forEach(participant => {
+        const option = document.createElement('option');
+        option.value = participant.id;
+        option.textContent = `${participant.team === 'croc' ? '🐊🚚' : '🪳'} #${participant.bib} ${participant.name}`;
+        cheerSelect.append(option);
+      });
+    }
+
+    function updateScoreboard() {
+      scoreCroc.textContent = `🐊🚚 Крокодилы: ${scores.croc}`;
+      scoreRoach.textContent = `🪳 Тараканы: ${scores.roach}`;
+    }
+
+    function tick() {
+      const now = performance.now();
+      let finishedThisTick = false;
+
+      for (const participant of participants) {
+        if (participant.finished) continue;
+        const jitter = (Math.random() - 0.5) * 0.18; // small random push
+        let speed = participant.baseSpeed + jitter;
+        if (now < participant.boostUntil) {
+          speed *= 1.5;
+          participant.element.classList.add('boosted');
+        } else if (participant.element.classList.contains('boosted')) {
+          participant.element.classList.remove('boosted');
+        }
+        speed = Math.max(speed, 0.2);
+        participant.position = Math.min(100, participant.position + speed);
+        participant.element.style.setProperty('--progress', participant.position.toFixed(2));
+        if (participant.position >= 100) {
+          participant.finished = true;
+          participant.finishRank = finishOrder.length + 1;
+          finishOrder.push(participant);
+          finishedThisTick = true;
+        }
+      }
+
+      if (finishedThisTick && finishOrder.length >= Math.ceil(participants.length / 2)) {
+        endRace();
+      }
+    }
+
+    function startRace() {
+      if (raceRunning) return;
+      participants.forEach(p => {
+        p.position = 0;
+        p.finished = false;
+        p.finishRank = null;
+        p.boostUntil = 0;
+        p.element.style.setProperty('--progress', '0');
+        p.element.classList.remove('boosted');
+      });
+      finishOrder = [];
+      cheerTimeouts.forEach(timeout => clearTimeout(timeout));
+      cheerTimeouts.clear();
+      raceInterval = setInterval(tick, 60);
+      raceRunning = true;
+      startBtn.disabled = true;
+      podium.classList.remove('active');
+      podium.setAttribute('aria-hidden', 'true');
+      podiumList.innerHTML = '';
+      resultLine.textContent = '';
+      winnerLine.textContent = '';
+    }
+
+    function stopRace() {
+      if (raceInterval) {
+        clearInterval(raceInterval);
+        raceInterval = null;
+      }
+      raceRunning = false;
+      startBtn.disabled = false;
+    }
+
+    function endRace() {
+      stopRace();
+      assignPoints();
+      showPodium();
+    }
+
+    function assignPoints() {
+      const maxMedalists = Math.min(3, finishOrder.length);
+      for (let i = 0; i < maxMedalists; i++) {
+        const participant = finishOrder[i];
+        const points = pointsByPlace[i];
+        scores[participant.team] += points;
+      }
+      updateScoreboard();
+    }
+
+    function showPodium() {
+      podiumList.innerHTML = '';
+      const medalEmoji = ['🥇', '🥈', '🥉'];
+      const maxMedalists = Math.min(3, finishOrder.length);
+
+      for (let i = 0; i < maxMedalists; i++) {
+        const participant = finishOrder[i];
+        const item = document.createElement('li');
+        item.textContent = `${medalEmoji[i]} ${participant.team === 'croc' ? '🐊🚚' : '🪳'} #${participant.bib} ${participant.name}`;
+        podiumList.append(item);
+      }
+
+      if (maxMedalists === 0) {
+        const item = document.createElement('li');
+        item.textContent = 'Пока никто не добежал!';
+        podiumList.append(item);
+      }
+
+      resultLine.textContent = `Итоговый счёт — Крокодилы: ${scores.croc} • Тараканы: ${scores.roach}`;
+      if (scores.croc > scores.roach) {
+        winnerLine.textContent = 'Победили крокодилы с грузовичками!';
+      } else if (scores.roach > scores.croc) {
+        winnerLine.textContent = 'Победили тараканы!';
+      } else {
+        winnerLine.textContent = 'Ничья!';
+      }
+
+      podium.classList.add('active');
+      podium.setAttribute('aria-hidden', 'false');
+    }
+
+    function cheerRunner() {
+      const targetId = cheerSelect.value;
+      const participant = participants.find(p => p.id === targetId);
+      if (!participant) return;
+      const boostDuration = 1600;
+      const now = performance.now();
+      participant.boostUntil = Math.max(participant.boostUntil, now + boostDuration);
+
+      if (cheerTimeouts.has(participant.id)) {
+        clearTimeout(cheerTimeouts.get(participant.id));
+      }
+      const timeoutId = setTimeout(() => {
+        participant.element.classList.remove('boosted');
+        cheerTimeouts.delete(participant.id);
+      }, boostDuration + 100);
+      cheerTimeouts.set(participant.id, timeoutId);
+    }
+
+    teamSizeInput.addEventListener('input', () => {
+      teamSizeValue.textContent = teamSizeInput.value;
+      resetRace();
+    });
+
+    startBtn.addEventListener('click', startRace);
+    resetBtn.addEventListener('click', resetRace);
+    cheerBtn.addEventListener('click', cheerRunner);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopRace();
+      }
+    });
+
+    resetRace();
+  </script>
+</body>
+</html>
